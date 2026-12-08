@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: cafe-api              # aparece como service.name en trazas y métricas
+  docker:
+    compose:
+      lifecycle-management: start-only
+
+server:
+  port: 8080
+
+demo:
+  failure-rate: 0.15            # 15 % de las reservas de inventario fallan (para ver errores)
+  inventory-url: http://localhost:${server.port}   # la API se llama a sí misma por HTTP: 2 "servicios"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus     # por defecto solo /health está expuesto
+  endpoint:
+    health:
+      show-details: always      # en producción: when-authorized
+      probes:
+        enabled: true           # /actuator/health/liveness y /readiness
+      group:
+        readiness:
+          include: readinessState,milk              # nuestro indicador afecta la disponibilidad
+  info:
+    env:
+      enabled: true
+  observations:
+    annotations:
+      enabled: true             # activa @Observed
+  tracing:
+    sampling:
+      probability: 1.0          # 100 % en el curso; en producción 1–10 %
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: http://localhost:4318/v1/traces   # → OpenTelemetry Collector
+  otlp:
+    metrics:
+      export:
+        enabled: false          # true = enviar métricas por OTLP (push) al Collector
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true                    # histogramas para p95/p99 en Prometheus
+
+info:
+  app:
+    name: cafe-api
+    description: Hands-on del módulo 12
+
+logging:
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}] "

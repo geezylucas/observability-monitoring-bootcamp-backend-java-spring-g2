@@ -1,0 +1,52 @@
+# Stack de observabilidad local (la app Spring Boot corre en tu máquina, no en Docker).
+#   docker compose up -d
+#   Grafana http://localhost:3000   Prometheus http://localhost:9090   Tempo (vía Grafana)
+# Flujo:   app ──OTLP (trazas)──► OpenTelemetry Collector ──► Tempo ─┐
+#          app ◄──scrape /actuator/prometheus── Prometheus ──────────┴──► Grafana
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest   # Spring Boot lo detecta y configura OTLP solo
+    command: ['--config=/etc/otelcol/config.yaml']
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - '4317:4317'     # OTLP gRPC
+      - '4318:4318'     # OTLP HTTP (el que usa Spring Boot)
+      - '8889:8889'     # métricas del Collector para Prometheus
+    depends_on: [tempo]
+
+  tempo:
+    image: grafana/tempo:2.8.2            # almacén de trazas
+    command: ['-config.file=/etc/tempo.yaml']
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+    labels:
+      org.springframework.boot.ignore: 'true'   # Spring Boot no necesita conectarse a Tempo
+
+  prometheus:
+    image: prom/prometheus:latest          # base de datos de métricas (series de tiempo)
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--web.enable-otlp-receiver'        # permite recibir métricas por OTLP (push) si se quiere
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'  # para que el contenedor llegue a tu app en el host (Linux)
+    ports:
+      - '9090:9090'
+    labels:
+      org.springframework.boot.ignore: 'true'
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'     # solo para el curso
+      GF_AUTH_ANONYMOUS_ORG_ROLE: 'Admin'
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - '3000:3000'
+    depends_on: [prometheus, tempo]
+    labels:
+      org.springframework.boot.ignore: 'true'

@@ -1,0 +1,10 @@
+# Alternativa "todo en uno": Grafana + Prometheus + Tempo + Loki + Collector en UN contenedor.
+#   docker compose -f compose.lgtm.yaml up -d      → http://localhost:3000 (admin/admin)
+# Recibe OTLP en 4317/4318; úsalo para ver también métricas por OTLP (management.otlp.metrics.export.enabled=true).
+services:
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    ports:
+      - '3000:3000'
+      - '4317:4317'
+      - '4318:4318'
